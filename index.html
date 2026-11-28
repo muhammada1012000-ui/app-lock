@@ -211,6 +211,8 @@ img.av { object-fit: cover; background: transparent !important; box-shadow: none
 .setup b { color: var(--brass); }
 .setup p { margin: 0; color: var(--muted); }
 .setup .row { justify-content: flex-start; }
+.setup ol { margin: 0; padding-left: 22px; color: var(--muted); }
+.setup li { margin: 4px 0; }
 </style>
 </head>
 <body>
@@ -237,7 +239,15 @@ img.av { object-fit: cover; background: transparent !important; box-shadow: none
     <div class="row"><button class="btn" id="a11yBtn" type="button"><svg width="16" height="16"><use href="#i-lock"/></svg>Open Accessibility settings</button></div>
   </div>
 
-  <p class="offline" id="offlineAndroid" hidden><svg width="22" height="22"><use href="#i-lock"/></svg><span><b>On Android, App Lock works through its app.</b> A browser can't block other apps, so blocking is done by the App Lock app. <a href="https://github.com/muhammada1012000-ui/app-lock/releases/download/android-latest/AppLock.apk" style="color:inherit">Download the App Lock app (APK)</a>, install it, then open it. <a href="intent://open#Intent;scheme=applock;package=io.github.muhammada1012000ui.applock;end" style="color:inherit">Already installed? Open App Lock.</a></span></p>
+  <div class="setup" id="focusAndroid" hidden>
+    <p id="focusIntro"></p>
+    <ol>
+      <li>Open <b>Settings → Digital Wellbeing and parental controls</b>.</li>
+      <li>Tap <b>Focus mode</b>, create or edit a mode, and tick these apps: <b id="focusApps"></b>.</li>
+      <li>Tap <b>Start now</b>. When the timer here ends, go back and tap <b>Turn off now</b>.</li>
+    </ol>
+    <p>Can't find it? Search Settings for <b>Focus mode</b>. Or use <b>App timers</b> in Digital Wellbeing and set each app to 1 minute.</p>
+  </div>
 
   <p class="offline" id="offline" hidden><svg width="22" height="22"><use href="#i-lock"/></svg><span><b>App Lock needs its helper on this PC.</b> It closes the apps, because a web page can't do that by itself. One-time setup: <a href="https://github.com/muhammada1012000-ui/app-lock#install" target="_blank" rel="noopener" style="color:inherit">download App Lock and run Install.ps1</a>. If your browser asked to allow access to devices on your network, click <b>Allow</b> and reload this page.</span></p>
 
@@ -346,6 +356,14 @@ var IS_ANDROID_APP = !!BRIDGE;
 var IS_ANDROID_WEB = !BRIDGE && /Android/i.test(navigator.userAgent);
 var ICONS = {};                               // package name -> icon (Android app)
 if (IS_ANDROID_APP) COMMON = [];              // Android lists the apps actually installed instead
+if (IS_ANDROID_WEB) COMMON = [
+  { n: "YouTube", p: "YouTube", c: "#e62117" }, { n: "Instagram", p: "Instagram", c: "#c13584" }, { n: "TikTok", p: "TikTok", c: "#25292e" },
+  { n: "WhatsApp", p: "WhatsApp", c: "#1fae54" }, { n: "Snapchat", p: "Snapchat", c: "#d4c400" }, { n: "Facebook", p: "Facebook", c: "#1877F2" },
+  { n: "X", p: "X", c: "#333a40" }, { n: "Chrome", p: "Chrome", c: "#3b78e7" }, { n: "Roblox", p: "Roblox", c: "#d8261c" },
+  { n: "Netflix", p: "Netflix", c: "#b20710" }, { n: "Spotify", p: "Spotify", c: "#1aa34a" }, { n: "Discord", p: "Discord", c: "#5865F2" },
+  { n: "Telegram", p: "Telegram", c: "#229ED9" }, { n: "Reddit", p: "Reddit", c: "#e2440f" }, { n: "Pinterest", p: "Pinterest", c: "#c8102e" },
+  { n: "Minecraft", p: "Minecraft", c: "#4f9a5f" }
+];
 var PALETTE = ["#3d7ea6", "#9a5bb5", "#c2563f", "#3f9a86", "#b5832a", "#5a6cc4", "#b04a77", "#4c8f3f"];
 var PRESETS = [15, 25, 45, 60, 90, 120, 180];
 var CIRC = 2 * Math.PI * 104;
@@ -379,13 +397,25 @@ function api(path, body) {
       BRIDGE.postMessage(JSON.stringify({ id: id, path: path, body: body || null }));
     });
   }
-  // Android browsers can't reach a Windows helper; the page points to the Android app instead
-  if (IS_ANDROID_WEB) return Promise.reject(new Error("Use the App Lock app on Android."));
+  // Android browsers can't block apps: the page keeps the timer itself and Android's Focus mode does the blocking
+  if (IS_ANDROID_WEB) return Promise.resolve(localApi(path, body));
   return fetch(API_BASE + "/api/" + path, {
     method: body ? "POST" : "GET",
     headers: { "X-AppLock": "1", "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined
   }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || "Something went wrong."); return j; }); });
+}
+// The same answers as the helper, kept in this browser
+function localApi(path, body) {
+  var s = {};
+  try { s = JSON.parse(localStorage.getItem("applock-web") || "{}") || {}; } catch (e) {}
+  if (path === "running") return { apps: [] };
+  if (path === "start") {
+    s = { locked: true, end: Date.now() + body.minutes * 60000, apps: body.apps.map(function (a) { return a.n; }) };
+    try { localStorage.setItem("applock-web", JSON.stringify(s)); } catch (e) {}
+  }
+  var locked = !!s.locked && Date.now() < s.end;
+  return { locked: locked, end: s.end || 0, apps: s.apps || [] };
 }
 
 function colorFor(p) {
@@ -417,7 +447,7 @@ function appTile(a) {
   var label = d.querySelector("label");
   label.insertBefore(avatar(a.n, a.p), label.querySelector(".n"));
   d.querySelector(".n").textContent = a.n;
-  d.querySelector(".p").textContent = IS_ANDROID_APP ? a.p : a.p + ".exe";
+  d.querySelector(".p").textContent = IS_ANDROID_APP ? a.p : IS_ANDROID_WEB ? "" : a.p + ".exe";
   d.dataset.search = (a.n + " " + a.p).toLowerCase();
   var cb = d.querySelector("input"); cb.checked = !!picked[a.p.toLowerCase()];
   cb.addEventListener("change", function () { picked[a.p.toLowerCase()] = cb.checked; sync(); });
@@ -430,7 +460,8 @@ function renderApps() {
     var k = a.p.toLowerCase();
     return !commonSet[k] && arr.findIndex(function (b) { return b.p.toLowerCase() === k; }) === i;
   });
-  if (!extra.length) { var h = document.createElement("p"); h.className = "empty"; h.textContent = IS_ANDROID_APP ? "Loading your apps…" : "No other open apps found. Open one and click Refresh."; r.appendChild(h); }
+  $("runningTitle").hidden = r.hidden = IS_ANDROID_WEB && !extra.length;   // Android browser: only apps added by name
+  if (!extra.length && !IS_ANDROID_WEB) { var h = document.createElement("p"); h.className = "empty"; h.textContent = IS_ANDROID_APP ? "Loading your apps…" : "No other open apps found. Open one and click Refresh."; r.appendChild(h); }
   extra.forEach(function (a) { r.appendChild(appTile(a)); });
   filterApps();
   var c = $("common"); c.innerHTML = "";
@@ -477,6 +508,14 @@ function fillTags(el, list) {
 function sync() {
   save();
   document.body.classList.toggle("locked-mode", server.locked);
+  if (IS_ANDROID_WEB) {
+    $("focusAndroid").hidden = false;
+    $("focusIntro").innerHTML = server.locked
+      ? "<b>Your timer is running. Now turn on Focus mode so these apps are blocked:</b>"
+      : "<b>On Android, the blocking is done by the tablet's own Focus mode.</b> Pick apps and a time, tap Start lock, then follow these steps:";
+    var focusList = server.locked ? server.apps : pickedList().map(function (a) { return a.n; });
+    $("focusApps").textContent = focusList.length ? focusList.join(", ") : "the apps you pick";
+  }
   $("stateTag").classList.toggle("on", server.locked);
   $("closingNote").hidden = !server.locked;
   if (server.locked) {
@@ -504,7 +543,7 @@ function sync() {
   setArc(mins / 180);
   fillTags($("tags"), list);
   $("count").innerHTML = list.length ? "<b>" + list.length + "</b> picked" : "None picked";
-  $("edgeWarn").hidden = IS_ANDROID_APP || !picked[THIS_BROWSER.p];
+  $("edgeWarn").hidden = IS_ANDROID_APP || IS_ANDROID_WEB || !picked[THIS_BROWSER.p];
   $("edgeWarn").textContent = THIS_BROWSER.n + " is picked, so this page will close too. The lock still runs.";
   $("startBtn").hidden = false;
   $("startBtn").disabled = !list.length || !mins || (IS_ANDROID_APP && !server.ready);
@@ -514,11 +553,15 @@ function sync() {
 function poll() {
   api("state").then(function (s) {
     var wasLocked = server.locked;
-    server = s; $("offline").hidden = true; $("offlineAndroid").hidden = true; $("grid").hidden = false;
+    server = s; $("offline").hidden = true; $("grid").hidden = false;
     $("setup").hidden = !IS_ANDROID_APP || !!s.ready;
-    if (wasLocked && !s.locked) { $("msg").className = "msg"; $("msg").textContent = "Time is up. Your apps are unlocked."; }
+    if (wasLocked && !s.locked) {
+      $("msg").className = "msg";
+      $("msg").textContent = IS_ANDROID_WEB ? "Time is up. Turn off Focus mode in Settings to unlock your apps." : "Time is up. Your apps are unlocked.";
+      if (IS_ANDROID_WEB && navigator.vibrate) navigator.vibrate([300, 150, 300]);
+    }
     sync();
-  }).catch(function () { $(IS_ANDROID_WEB ? "offlineAndroid" : "offline").hidden = false; $("grid").hidden = true; });
+  }).catch(function () { $("offline").hidden = false; $("grid").hidden = true; });
 }
 function loadRunning() {
   api("running").then(function (r) {
@@ -573,6 +616,13 @@ if (IS_ANDROID_APP) {
   $("closingNote").textContent = "You can leave App Lock. The lock keeps running, even after a restart.";
   $("refreshBtn").lastChild.textContent = "Reload";
 }
+if (IS_ANDROID_WEB) {
+  $("runningTitle").textContent = "Added by you";
+  $("refreshBtn").hidden = true;
+  $("customName").placeholder = "Add another app, e.g. Candy Crush";
+  $("appsHint").textContent = "Not listed? Type the app's name and tap Add.";
+  $("closingNote").textContent = "Keep this page open to see the countdown. Focus mode keeps blocking even if you close it.";
+}
 $("refreshBtn").addEventListener("click", loadRunning);
 
 function closeConfirm() { $("confirm").hidden = true; $("startBtn").focus(); }
@@ -582,6 +632,8 @@ $("startBtn").addEventListener("click", function () {
   var until = clock(new Date(Date.now() + mins * 60000));
   $("confirmText").textContent = IS_ANDROID_APP
     ? "For " + niceLen(mins) + ", until " + until + ", opening these apps sends you back to the home screen. You can't unlock early from App Lock."
+    : IS_ANDROID_WEB
+    ? "The timer runs for " + niceLen(mins) + ", until " + until + ". Next, turn on Focus mode in Settings so these apps are blocked. The steps show up after you tap Lock now."
     : "These apps will close right now and stay closed for " + niceLen(mins) + ", until " + until + ". Save your work first. You can't unlock early from this page.";
   $("confirm").hidden = false; $("msg").textContent = ""; $("yesBtn").focus();
 });

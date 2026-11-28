@@ -31,6 +31,10 @@ App Lock is also a browser extension, so it sits in your toolbar. It works in Go
 
 ## Android tablets and phones
 
+**No download needed:** open https://muhammada1012000-ui.github.io/app-lock/ on the tablet. Pick apps and a time, and tap **Start lock**. The page runs the countdown, and Android's own **Focus mode** (Settings → Digital Wellbeing and parental controls) does the blocking. The page shows you the steps. A browser can't block apps by itself, so you turn Focus mode on and off yourself.
+
+For blocking that starts and ends by itself, use the App Lock app below.
+
 On Android, App Lock is an app. It shows the same screen as the website, lists the apps installed on your tablet, and blocks the ones you pick until the timer ends. When you open a locked app, it sends you to the home screen and shows how long is left.
 
 **Download:** on your tablet, open https://github.com/muhammada1012000-ui/app-lock/releases/download/android-latest/AppLock.apk (or open the website on the tablet and tap **Download the App Lock app**).
